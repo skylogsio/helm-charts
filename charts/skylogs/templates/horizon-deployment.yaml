@@ -1,0 +1,56 @@
+{{- if .Values.horizon.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "skylogs.fullname" . }}-horizon
+  labels:
+    {{- include "skylogs.labels" (dict "root" $ "component" "horizon") | nindent 4 }}
+spec:
+  replicas: {{ .Values.horizon.replicas }}
+  selector:
+    matchLabels:
+      {{- include "skylogs.selectorLabels" (dict "root" $ "component" "horizon") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "skylogs.selectorLabels" (dict "root" $ "component" "horizon") | nindent 8 }}
+      annotations:
+        checksum/env-secret: {{ include (print $.Template.BasePath "/secret-env.yaml") . | sha256sum }}
+        {{- with .Values.horizon.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: horizon
+          image: {{ include "skylogs.backendImage" . | quote }}
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          env:
+            - name: DEPLOY_TYPE
+              value: "horizon"
+            {{- with .Values.horizon.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ include "skylogs.envSecretName" . }}
+          {{- with .Values.horizon.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.horizon.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.horizon.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.horizon.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

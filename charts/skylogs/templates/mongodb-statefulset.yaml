@@ -1,0 +1,102 @@
+{{- if .Values.mongodb.enabled }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "skylogs.fullname" . }}-mongodb
+  labels:
+    {{- include "skylogs.labels" (dict "root" $ "component" "mongodb") | nindent 4 }}
+type: Opaque
+stringData:
+  MONGO_INITDB_ROOT_USERNAME: {{ .Values.config.dbUsername | quote }}
+  MONGO_INITDB_ROOT_PASSWORD: {{ .Values.secrets.dbPassword | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "skylogs.fullname" . }}-mongodb
+  labels:
+    {{- include "skylogs.labels" (dict "root" $ "component" "mongodb") | nindent 4 }}
+spec:
+  clusterIP: None
+  ports:
+    - name: mongo
+      port: 27017
+      targetPort: mongo
+      protocol: TCP
+  selector:
+    {{- include "skylogs.selectorLabels" (dict "root" $ "component" "mongodb") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "skylogs.fullname" . }}-mongodb
+  labels:
+    {{- include "skylogs.labels" (dict "root" $ "component" "mongodb") | nindent 4 }}
+spec:
+  serviceName: {{ include "skylogs.fullname" . }}-mongodb
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "skylogs.selectorLabels" (dict "root" $ "component" "mongodb") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "skylogs.selectorLabels" (dict "root" $ "component" "mongodb") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: mongodb
+          image: "{{ .Values.mongodb.image.repository }}:{{ .Values.mongodb.image.tag }}"
+          imagePullPolicy: {{ .Values.mongodb.image.pullPolicy }}
+          envFrom:
+            - secretRef:
+                name: {{ include "skylogs.fullname" . }}-mongodb
+          ports:
+            - name: mongo
+              containerPort: 27017
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: mongo
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: mongo
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+          {{- with .Values.mongodb.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.mongodb.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mongodb.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mongodb.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          {{- toYaml .Values.mongodb.persistence.accessModes | nindent 10 }}
+        {{- with .Values.mongodb.persistence.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.mongodb.persistence.size }}
+{{- end }}

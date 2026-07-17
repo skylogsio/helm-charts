@@ -1,0 +1,20 @@
+apiVersion: v2
+name: skylogs
+description: >-
+  Skylogs — an open-source alert & incident management platform.
+  Deploys the Laravel API (php-fpm + nginx sidecar), Next.js frontend,
+  Horizon queue worker, scheduler, sentinel watchdog, and optional
+  bundled MongoDB and Redis.
+type: application
+version: 0.1.0
+appVersion: "0.15.0"
+kubeVersion: ">=1.25.0-0"
+home: https://skylogs.io
+sources:
+  - https://github.com/skylogsio/skylogs
+icon: https://raw.githubusercontent.com/skylogsio/skylogs/main/public/images/skylogLogo1000x300.png
+keywords:
+  - alerting
+  - incident-management
+  - monitoring
+  - on-call

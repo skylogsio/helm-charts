@@ -1,0 +1,40 @@
+Skylogs {{ .Chart.AppVersion }} has been deployed as release "{{ .Release.Name }}".
+
+Components:
+  Frontend:   {{ include "skylogs.fullname" . }}-frontend   (port {{ .Values.frontend.service.port }})
+  Backend:    {{ include "skylogs.fullname" . }}-backend    (port {{ .Values.backend.service.port }}, nginx -> php-fpm)
+{{- if .Values.horizon.enabled }}
+  Horizon:    {{ include "skylogs.fullname" . }}-horizon
+{{- end }}
+{{- if .Values.crontab.enabled }}
+  Scheduler:  {{ include "skylogs.fullname" . }}-crontab
+{{- end }}
+{{- if .Values.sentinel.enabled }}
+  Sentinel:   {{ include "skylogs.fullname" . }}-sentinel   (port {{ .Values.sentinel.service.port }})
+{{- end }}
+{{- if .Values.mongodb.enabled }}
+  MongoDB:    {{ include "skylogs.fullname" . }}-mongodb:27017
+{{- else }}
+  MongoDB:    external -> {{ .Values.externalMongodb.host }}:{{ .Values.externalMongodb.port }}
+{{- end }}
+{{- if .Values.redis.enabled }}
+  Redis:      {{ include "skylogs.fullname" . }}-redis:6379
+{{- else }}
+  Redis:      external -> {{ .Values.externalRedis.host }}:{{ .Values.externalRedis.port }}
+{{- end }}
+
+{{- if .Values.frontend.ingress.enabled }}
+
+Web UI: http{{ if .Values.frontend.ingress.tls }}s{{ end }}://{{ .Values.frontend.ingress.host }}
+{{- else }}
+
+The frontend ingress is disabled. To access the UI locally:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "skylogs.fullname" . }}-frontend 8080:{{ .Values.frontend.service.port }}
+Then open http://localhost:8080
+{{- end }}
+
+{{- if or (eq .Values.secrets.jwtSecret "changeme-jwt-secret") (eq .Values.secrets.nextauthSecret "changeme-nextauth-secret") }}
+
+WARNING: default placeholder secrets are in use. Override secrets.* before
+using this deployment for anything real.
+{{- end }}

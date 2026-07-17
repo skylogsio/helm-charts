@@ -1,0 +1,57 @@
+{{- if .Values.crontab.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "skylogs.fullname" . }}-crontab
+  labels:
+    {{- include "skylogs.labels" (dict "root" $ "component" "crontab") | nindent 4 }}
+spec:
+  # Only one scheduler should run, otherwise scheduled tasks fire twice.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "skylogs.selectorLabels" (dict "root" $ "component" "crontab") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "skylogs.selectorLabels" (dict "root" $ "component" "crontab") | nindent 8 }}
+      annotations:
+        checksum/env-secret: {{ include (print $.Template.BasePath "/secret-env.yaml") . | sha256sum }}
+        {{- with .Values.crontab.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: crontab
+          image: {{ include "skylogs.backendImage" . | quote }}
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          env:
+            - name: DEPLOY_TYPE
+              value: "crontab"
+            {{- with .Values.crontab.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ include "skylogs.envSecretName" . }}
+          {{- with .Values.crontab.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.crontab.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.crontab.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.crontab.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

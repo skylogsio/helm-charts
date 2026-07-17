@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "skylogs.fullname" . }}-backend
+  labels:
+    {{- include "skylogs.labels" (dict "root" $ "component" "backend") | nindent 4 }}
+spec:
+  replicas: {{ .Values.backend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "skylogs.selectorLabels" (dict "root" $ "component" "backend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "skylogs.selectorLabels" (dict "root" $ "component" "backend") | nindent 8 }}
+      annotations:
+        checksum/env-secret: {{ include (print $.Template.BasePath "/secret-env.yaml") . | sha256sum }}
+        checksum/nginx-config: {{ include (print $.Template.BasePath "/backend-nginx-configmap.yaml") . | sha256sum }}
+        {{- with .Values.backend.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        # ---------------------------------------------------------------
+        # Laravel php-fpm. The image entrypoint (DEPLOY_TYPE=web) populates
+        # /var/www/html, which the nginx sidecar serves read-only.
+        # ---------------------------------------------------------------
+        - name: php-fpm
+          image: {{ include "skylogs.backendImage" . | quote }}
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          env:
+            - name: DEPLOY_TYPE
+              value: "web"
+            {{- with .Values.backend.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ include "skylogs.envSecretName" . }}
+          ports:
+            - name: fpm
+              containerPort: 9000
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: fpm
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: fpm
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          volumeMounts:
+            - name: app-code
+              mountPath: /var/www/html
+          {{- with .Values.backend.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        # ---------------------------------------------------------------
+        # nginx sidecar (replaces the separate nginx_back container).
+        # Proxies PHP to php-fpm on 127.0.0.1:9000 inside the pod.
+        # ---------------------------------------------------------------
+        - name: nginx
+          image: "{{ .Values.backend.nginx.image.repository }}:{{ .Values.backend.nginx.image.tag }}"
+          imagePullPolicy: {{ .Values.backend.nginx.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          volumeMounts:
+            - name: app-code
+              mountPath: /var/www/html
+              readOnly: true
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+          {{- with .Values.backend.nginx.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: app-code
+          emptyDir: {}
+        - name: nginx-config
+          configMap:
+            name: {{ include "skylogs.fullname" . }}-backend-nginx
+      {{- with .Values.backend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

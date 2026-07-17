@@ -1,0 +1,241 @@
+# =============================================================================
+# Skylogs Helm chart — default values
+#
+# Minimum you must change for a real deployment:
+#   - config.* URLs (your domain)
+#   - secrets.*  (or point secrets.existingSecret at your own Secret)
+#   - image tags (backend / frontend / sentinel)
+#   - frontend.ingress host + TLS
+# =============================================================================
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Applied to all pods
+imagePullSecrets: []
+
+# -----------------------------------------------------------------------------
+# Shared application configuration (rendered into the "<fullname>-env" Secret,
+# consumed by backend, horizon and crontab; NEXTAUTH_SECRET by the frontend)
+# -----------------------------------------------------------------------------
+config:
+  appDebug: false
+  appUrl: "https://skylogs.example.com/api"
+  frontendUrl: "https://skylogs.example.com"
+  nextauthUrl: "https://skylogs.example.com"
+  dbDatabase: "skylog"
+  dbUsername: "admin"
+  redisDb: "0"
+  redisQueueDb: "1"
+  redisCacheDb: "2"
+
+secrets:
+  # Name of an existing Secret containing ALL keys of the generated env secret
+  # (see templates/secret-env.yaml). When set, the chart does not create the
+  # env Secret and the values below are ignored — EXCEPT redisPassword, which
+  # the bundled Redis still uses for its redis.conf (irrelevant if
+  # redis.enabled=false).
+  existingSecret: ""
+  dbPassword: "changeme-mongo-password"
+  redisPassword: "changeme-redis-password"
+  jwtSecret: "changeme-jwt-secret"
+  # generate with: openssl rand -base64 32
+  nextauthSecret: "changeme-nextauth-secret"
+
+# -----------------------------------------------------------------------------
+# Backend — Laravel API: php-fpm container + nginx sidecar in one pod.
+# The pod-local emptyDir replaces the compose "skylogs_back" shared volume.
+# -----------------------------------------------------------------------------
+backend:
+  replicas: 1
+  image:
+    repository: skylogs/skylogs
+    tag: api-v0.15.0        # IMAGE_TAG_BACK
+    pullPolicy: IfNotPresent
+  # Extra env vars for the php-fpm container (list of EnvVar)
+  extraEnv: []
+  resources: {}
+    # requests: {cpu: 250m, memory: 256Mi}
+    # limits: {memory: 1Gi}
+  podSecurityContext: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+  nginx:
+    image:
+      repository: nginx
+      tag: alpine
+      pullPolicy: IfNotPresent
+    resources: {}
+    # Full override of the nginx server block. Paste apps/backend/nginx.conf
+    # here, but keep fastcgi_pass at 127.0.0.1:9000 (php-fpm is in-pod).
+    # Rendered with tpl, so {{ }} is allowed. Empty = built-in default.
+    serverConfig: ""
+
+  service:
+    type: ClusterIP
+    port: 80
+
+  # Direct API exposure (webhooks / external integrations). The frontend
+  # reaches the API in-cluster, so this is optional.
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    host: api.skylogs.example.com
+    path: /
+    pathType: Prefix
+    tls: []
+
+# -----------------------------------------------------------------------------
+# Frontend — Next.js
+# -----------------------------------------------------------------------------
+frontend:
+  replicas: 1
+  image:
+    repository: skylogs/skylogs
+    tag: front-v0.15.0      # IMAGE_TAG_FRONT
+    pullPolicy: IfNotPresent
+  # In-cluster URL of the API. Empty = auto: http://<fullname>-backend/api/v1/
+  baseUrl: ""
+  extraEnv: []
+  resources: {}
+  podSecurityContext: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+  service:
+    type: ClusterIP
+    port: 80
+
+  ingress:
+    enabled: true
+    className: ""
+    annotations: {}
+      # cert-manager.io/cluster-issuer: letsencrypt
+    host: skylogs.example.com
+    path: /
+    pathType: Prefix
+    tls: []
+    # tls:
+    #   - secretName: skylogs-tls
+    #     hosts: [skylogs.example.com]
+
+# -----------------------------------------------------------------------------
+# Horizon — Laravel queue worker (backend image, DEPLOY_TYPE=horizon)
+# -----------------------------------------------------------------------------
+horizon:
+  enabled: true
+  replicas: 1
+  extraEnv: []
+  resources: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# Crontab — Laravel scheduler (backend image, DEPLOY_TYPE=crontab)
+# -----------------------------------------------------------------------------
+crontab:
+  enabled: true
+  extraEnv: []
+  resources: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# Sentinel — heartbeat watchdog
+# -----------------------------------------------------------------------------
+sentinel:
+  enabled: true
+  replicas: 1
+  image:
+    repository: skylogs/skylogs
+    tag: sentinel-v0.1.0    # IMAGE_TAG_SENTINEL — adjust
+    pullPolicy: IfNotPresent
+  env:
+    SENTINEL_ID: "dc2-sentinel"
+    SENTINEL_ROLE: "secondary"
+    MAIN_SKYLOGS_HEARTBEAT_URL: "http://skylogs-core:8080/heartbeat"
+    HEARTBEAT_INTERVAL: "5s"
+    HEARTBEAT_TIMEOUT: "3s"
+    FAIL_THRESHOLD: "3"
+    ALERT_WEBHOOK_URL: "http://skylogs-core:8080/internal/alerts/sentinel"
+  # Contents of apps/sentinel/config.yaml, mounted at /app/config.yaml.
+  # Empty = no ConfigMap / no mount.
+  config: ""
+  resources: {}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+  service:
+    type: ClusterIP
+    port: 9191
+
+# -----------------------------------------------------------------------------
+# Bundled MongoDB (single-node StatefulSet). Set enabled=false and fill
+# externalMongodb for a managed / operator-run MongoDB.
+# -----------------------------------------------------------------------------
+mongodb:
+  enabled: true
+  image:
+    repository: mongo
+    tag: "8.2"
+    pullPolicy: IfNotPresent
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  persistence:
+    size: 8Gi
+    storageClass: ""        # "" = cluster default
+    accessModes:
+      - ReadWriteOnce
+
+externalMongodb:
+  host: ""
+  port: 27017
+
+# -----------------------------------------------------------------------------
+# Bundled Redis (single-node, no persistence — matches docker-compose).
+# -----------------------------------------------------------------------------
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: 6.2-alpine
+    pullPolicy: IfNotPresent
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+externalRedis:
+  host: ""
+  port: 6379
+
+# -----------------------------------------------------------------------------
+# Database migrations — Helm hook Job (pre-install + pre-upgrade).
+# Disabled by default because the api image entrypoint may already run
+# migrations when DEPLOY_TYPE=web. Enable if it doesn't.
+# The default command assumes the app source ships in the image under
+# /opt/skylogs-api (as in the original entrypoint) — adjust if needed.
+# -----------------------------------------------------------------------------
+migrations:
+  enabled: false
+  command:
+    - sh
+    - -c
+    - "cd /opt/skylogs-api && php artisan migrate --force"
+  resources: {}
+  backoffLimit: 3
+  activeDeadlineSeconds: 600

@@ -1,0 +1,100 @@
+{{- if .Values.redis.enabled }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "skylogs.fullname" . }}-redis
+  labels:
+    {{- include "skylogs.labels" (dict "root" $ "component" "redis") | nindent 4 }}
+type: Opaque
+stringData:
+  # Password lives in the config file (mounted from this Secret) instead of
+  # the container args, so it never appears in the pod spec.
+  redis.conf: |
+    requirepass {{ .Values.secrets.redisPassword }}
+    save 60 1
+    loglevel warning
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "skylogs.fullname" . }}-redis
+  labels:
+    {{- include "skylogs.labels" (dict "root" $ "component" "redis") | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "skylogs.selectorLabels" (dict "root" $ "component" "redis") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "skylogs.selectorLabels" (dict "root" $ "component" "redis") | nindent 8 }}
+      annotations:
+        checksum/redis-config: {{ .Values.secrets.redisPassword | sha256sum }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: redis
+          image: "{{ .Values.redis.image.repository }}:{{ .Values.redis.image.tag }}"
+          imagePullPolicy: {{ .Values.redis.image.pullPolicy }}
+          command:
+            - redis-server
+            - /etc/redis/redis.conf
+          ports:
+            - name: redis
+              containerPort: 6379
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: redis
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: redis
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          volumeMounts:
+            - name: redis-config
+              mountPath: /etc/redis
+              readOnly: true
+          {{- with .Values.redis.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: redis-config
+          secret:
+            secretName: {{ include "skylogs.fullname" . }}-redis
+      {{- with .Values.redis.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.redis.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.redis.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "skylogs.fullname" . }}-redis
+  labels:
+    {{- include "skylogs.labels" (dict "root" $ "component" "redis") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+      protocol: TCP
+  selector:
+    {{- include "skylogs.selectorLabels" (dict "root" $ "component" "redis") | nindent 4 }}
+{{- end }}
