@@ -6,7 +6,7 @@ description: >-
   Horizon queue worker, scheduler, sentinel watchdog, and optional
   bundled MongoDB and Redis.
 type: application
-version: 0.1.0
+version: 0.1.1
 appVersion: "0.15.0"
 kubeVersion: ">=1.25.0-0"
 home: https://skylogs.io

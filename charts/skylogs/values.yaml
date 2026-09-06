@@ -49,8 +49,8 @@ secrets:
 backend:
   replicas: 1
   image:
-    repository: skylogs/skylogs
-    tag: api-v0.15.0        # IMAGE_TAG_BACK
+    repository: skylogsio/skylogs-api
+    tag: latest             # IMAGE_TAG_BACK
     pullPolicy: IfNotPresent
   # Extra env vars for the php-fpm container (list of EnvVar)
   extraEnv: []
@@ -95,8 +95,8 @@ backend:
 frontend:
   replicas: 1
   image:
-    repository: skylogs/skylogs
-    tag: front-v0.15.0      # IMAGE_TAG_FRONT
+    repository: skylogsio/skylogs-frontend
+    tag: latest             # IMAGE_TAG_FRONT
     pullPolicy: IfNotPresent
   # In-cluster URL of the API. Empty = auto: http://<fullname>-backend/api/v1/
   baseUrl: ""
@@ -151,14 +151,16 @@ crontab:
   affinity: {}
 
 # -----------------------------------------------------------------------------
-# Sentinel — heartbeat watchdog
+# Sentinel — heartbeat watchdog. Opt-in (mirrors docker-compose's `multizone`
+# profile, off by default): requires a real sentinel.config with a peers list
+# and shared_secret before it can start, so enabled defaults to false.
 # -----------------------------------------------------------------------------
 sentinel:
-  enabled: true
+  enabled: false
   replicas: 1
   image:
-    repository: skylogs/skylogs
-    tag: sentinel-v0.1.0    # IMAGE_TAG_SENTINEL — adjust
+    repository: skylogsio/skylogs-sentinel
+    tag: latest             # IMAGE_TAG_SENTINEL
     pullPolicy: IfNotPresent
   env:
     SENTINEL_ID: "dc2-sentinel"

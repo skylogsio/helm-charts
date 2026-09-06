@@ -71,24 +71,28 @@ secrets:
 
 backend:
   image:
-    tag: api-v0.15.0          # IMAGE_TAG_BACK
+    tag: latest               # IMAGE_TAG_BACK
 frontend:
   image:
-    tag: front-v0.15.0        # IMAGE_TAG_FRONT
+    tag: latest               # IMAGE_TAG_FRONT
   ingress:
     className: nginx
     host: skylogs.qcluster.org
     # tls:
     #   - secretName: skylogs-tls
     #     hosts: [skylogs.qcluster.org]
-sentinel:
-  image:
-    tag: sentinel-v0.1.0      # IMAGE_TAG_SENTINEL
-  env:
-    MAIN_SKYLOGS_HEARTBEAT_URL: http://<primary-site>/heartbeat
-    ALERT_WEBHOOK_URL: http://<primary-site>/internal/alerts/sentinel
-  config: |
-    # contents of apps/sentinel/config.yaml
+
+# Sentinel is disabled by default (mirrors docker-compose's `multizone`
+# profile). Enable only for cross-zone federation, with a real config:
+# sentinel:
+#   enabled: true
+#   image:
+#     tag: latest             # IMAGE_TAG_SENTINEL
+#   env:
+#     MAIN_SKYLOGS_HEARTBEAT_URL: http://<primary-site>/heartbeat
+#     ALERT_WEBHOOK_URL: http://<primary-site>/internal/alerts/sentinel
+#   config: |
+#     # contents of apps/sentinel/config.yaml
 ```
 
 Keep secret values out of git (separate values file, `helm secrets`,
